@@ -35,6 +35,7 @@ import net.runelite.client.config.ConfigManager;
 class HouseContents
 {
 	private static final String CONFIG_KEY = "houseObjects";
+	private static final long RETRY_AFTER_MILLIS = 60_000;
 
 	@Inject
 	private Client client;
@@ -51,6 +52,7 @@ class HouseContents
 	/** Furniture name to the object ids it places, looked up from the wiki once per name. */
 	private final Map<String, Set<Integer>> objectIds = new ConcurrentHashMap<>();
 	private final Set<String> beingLookedUp = ConcurrentHashMap.newKeySet();
+	private final Map<String, Long> failedAt = new ConcurrentHashMap<>();
 	private Runnable onResolved;
 
 	/**
@@ -133,6 +135,11 @@ class HouseContents
 	 */
 	private void lookUp(String furnitureName)
 	{
+		Long failed = failedAt.get(furnitureName);
+		if (failed != null && System.currentTimeMillis() - failed < RETRY_AFTER_MILLIS)
+		{
+			return;
+		}
 		if (!beingLookedUp.add(furnitureName))
 		{
 			return;
@@ -140,6 +147,14 @@ class HouseContents
 
 		wikiRecipeService.fetchObjectIds(furnitureName, ids ->
 		{
+			if (ids == null)
+			{
+				failedAt.put(furnitureName, System.currentTimeMillis());
+				beingLookedUp.remove(furnitureName);
+				return;
+			}
+
+			failedAt.remove(furnitureName);
 			objectIds.put(furnitureName, ids);
 			beingLookedUp.remove(furnitureName);
 

@@ -1,5 +1,6 @@
 package com.requiredmaterials;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -26,6 +27,10 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatColorType;
+import net.runelite.client.chat.ChatMessageBuilder;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.SkillIconManager;
@@ -44,6 +49,7 @@ import net.runelite.client.util.ImageUtil;
 public class RequiredMaterialsPlugin extends Plugin
 {
 	private static final List<String> TRACKED_SKILLS = Arrays.asList("Sailing", "Construction");
+	private static final long WIKI_FAILURE_NOTICE_COOLDOWN_MILLIS = 5_000;
 	private static final Pattern PART_NAME_PATTERN = Pattern.compile("^(.*?):");
 	private static final Pattern TAG_PATTERN = Pattern.compile("<[^>]*>");
 	// "Check Materials" labels the part "Camphor hull materials"; every other trigger just says
@@ -65,6 +71,9 @@ public class RequiredMaterialsPlugin extends Plugin
 
 	@Inject
 	private WikiRecipeService wikiRecipeService;
+
+	@Inject
+	private ChatMessageManager chatMessageManager;
 
 	@Inject
 	private BankSnapshot bankSnapshot;
@@ -97,6 +106,8 @@ public class RequiredMaterialsPlugin extends Plugin
 	private String lastKnownGuideV2Title;
 	private String lastKnownGuideV1Title;
 	private String pendingContinuationPartName;
+	// One skill guide click looks up every boat size, so their failures share one notice.
+	private long lastWikiFailureNoticeAt;
 	private int ticksSinceSceneLoad = -1;
 
 	@Provides
@@ -173,8 +184,8 @@ public class RequiredMaterialsPlugin extends Plugin
 				return;
 			}
 
-			// Accumulated only as a fallback for Construction activities the wiki has no
-			// {{Recipe}} for (Mahogany Homes, Birdhouses, STASH units); the wiki stays primary.
+			// Only a fallback for when the wiki can't be reached, or for Construction activities it
+			// has no {{Recipe}} for (Mahogany Homes, Birdhouses, STASH units); the wiki stays primary.
 			String materialsText = message.substring(matcher.end()).trim();
 			pendingContinuationPartName = chatMaterialsParser.accumulate(partName, materialsText) ? partName : null;
 
@@ -209,9 +220,9 @@ public class RequiredMaterialsPlugin extends Plugin
 	}
 
 	/**
-	 * Looks the part up on the wiki, falling back to chat/guide-widget data for Construction
-	 * items with no recipe there. The wiki callback runs off the client thread, so tracking
-	 * hops back onto it.
+	 * Looks the part up on the wiki, falling back to chat/guide-widget data when the wiki can't be
+	 * reached, or for Construction items with no recipe there. The wiki callback runs off the
+	 * client thread, so tracking hops back onto it.
 	 */
 	private void trackFromWiki(String partName, String skill, boolean buildClick)
 	{
@@ -220,7 +231,7 @@ public class RequiredMaterialsPlugin extends Plugin
 
 		wikiRecipeService.fetchRecipes(pageNames, recipes ->
 		{
-			WikiRecipeService.Recipe recipe = selectRecipe(recipes, variant);
+			WikiRecipeService.Recipe recipe = recipes == null ? null : selectRecipe(recipes, variant);
 
 			clientThread.invoke(() ->
 			{
@@ -239,9 +250,15 @@ public class RequiredMaterialsPlugin extends Plugin
 				}
 				else
 				{
-					tracked = "Construction".equals(skill) && trackFromChatFallback(partName, !buildClick);
+					tracked = (recipes == null || "Construction".equals(skill))
+						&& trackFromChatFallback(partName, skill, !buildClick);
 				}
 
+				if (!tracked && recipes == null)
+				{
+					noticeWikiFailure();
+					return;
+				}
 				if (!tracked)
 				{
 					log.warn("Required materials: could not resolve requirements for '{}' (tried {})", partName, pageNames);
@@ -255,6 +272,24 @@ public class RequiredMaterialsPlugin extends Plugin
 				}
 			});
 		});
+	}
+
+	private void noticeWikiFailure()
+	{
+		long now = System.currentTimeMillis();
+		if (now - lastWikiFailureNoticeAt < WIKI_FAILURE_NOTICE_COOLDOWN_MILLIS)
+		{
+			return;
+		}
+		lastWikiFailureNoticeAt = now;
+
+		chatMessageManager.queue(QueuedMessage.builder()
+			.type(ChatMessageType.CONSOLE)
+			.runeLiteFormattedMessage(new ChatMessageBuilder()
+				.append(ChatColorType.HIGHLIGHT)
+				.append("Required Materials couldn't reach the wiki. Try again in a moment.")
+				.build())
+			.build());
 	}
 
 	/**
@@ -282,7 +317,7 @@ public class RequiredMaterialsPlugin extends Plugin
 		return config.skipBuildable();
 	}
 
-	private boolean trackFromChatFallback(String partName, boolean moveToBottom)
+	private boolean trackFromChatFallback(String partName, String skill, boolean moveToBottom)
 	{
 		Map<String, Integer> materials = chatMaterialsParser.getMaterials(partName);
 		if (materials == null || materials.isEmpty())
@@ -290,7 +325,7 @@ public class RequiredMaterialsPlugin extends Plugin
 			return false;
 		}
 
-		materialsManager.track(partName, materials, guideLevelReader.findLevelRequirements(client, partName, "Construction"), moveToBottom);
+		materialsManager.track(partName, materials, guideLevelReader.findLevelRequirements(client, partName, skill), moveToBottom);
 		return true;
 	}
 
@@ -328,25 +363,18 @@ public class RequiredMaterialsPlugin extends Plugin
 
 	/**
 	 * Ship facilities (Range, Keg, ...) share their name with unrelated pages and live under a
-	 * "(facility)" suffix - "Range" is a cooking range, "Keg" is a disambiguation page. Boat
-	 * parts resolve on the first candidate, so the second is only ever fetched on a miss.
+	 * "(facility)" suffix - "Range" is a cooking range, "Keg" is a disambiguation page.
 	 */
 	private List<String> wikiPageCandidates(String partName, String skill)
 	{
-		String pageName = wikiPageName(partName, skill);
-		return "Sailing".equals(skill)
-			? Arrays.asList(pageName, pageName + " (facility)")
-			: Collections.singletonList(pageName);
-	}
-
-	private String wikiPageName(String partName, String skill)
-	{
 		if (!"Sailing".equals(skill))
 		{
-			return partName;
+			return Collections.singletonList(partName);
 		}
-		// The wiki files the raft variant under "<tier> hull" too.
-		return PartNames.sharedName(partName);
+
+		List<String> candidates = new ArrayList<>(PartNames.pageNames(partName));
+		candidates.add(candidates.get(0) + " (facility)");
+		return candidates;
 	}
 
 	/**

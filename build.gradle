@@ -12,9 +12,13 @@ version = pluginManifest.getProperty('version')
 
 repositories {
     mavenLocal()
-    maven {
-        url = 'https://repo.runelite.net'
-        content {
+    // Exclusive, or resolving 'latest.release' also lists versions on Maven Central, and a 429
+    // from there fails the build.
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://repo.runelite.net' }
+        }
+        filter {
             includeGroupByRegex("net\\.runelite.*")
         }
     }
@@ -24,6 +28,13 @@ repositories {
 // -Puse.snapshot builds against RuneLite's integration builds, so upcoming breakage shows up
 // before it reaches a release.
 def runeLiteVersion = 'latest.' + (project.hasProperty('use.snapshot') ? 'integration' : 'release')
+
+// Re-resolves the RuneLite version on every build while fixed versions stay cached. CI used
+// --refresh-dependencies for this, which re-checked every artifact and got 429s from Maven Central.
+configurations.configureEach {
+    resolutionStrategy.cacheDynamicVersionsFor 0, 'seconds'
+    resolutionStrategy.cacheChangingModulesFor 0, 'seconds'
+}
 def pluginMainClass = 'com.requiredmaterials.RequiredMaterialsPluginTest'
 
 dependencies {

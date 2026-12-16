@@ -1,5 +1,7 @@
 package com.requiredmaterials;
 
+import java.util.Arrays;
+import java.util.Collections;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -44,6 +46,29 @@ public class PartNamesTest
 		assertEquals("Oak hull", PartNames.sharedName("Oak base (raft)"));
 		assertEquals("Oak hull", PartNames.sharedName("Oak hull (skiff)"));
 		assertEquals("Oak hull", PartNames.sharedName("Oak hull (sloop)"));
+	}
+
+	@Test
+	public void mastsShareOneNameWhateverTheFabric()
+	{
+		assertEquals("Teak mast and sails", PartNames.sharedName("Teak mast and canvas sails (raft)"));
+		assertEquals("Teak mast and sails", PartNames.sharedName("Teak mast and linen sails (skiff)"));
+		assertEquals("Teak mast and sails", PartNames.sharedName("Teak mast and linen sails (sloop)"));
+	}
+
+	@Test
+	public void aMastTriesEveryFabric()
+	{
+		assertEquals(
+			Arrays.asList("Teak mast and linen sails", "Teak mast and canvas sails", "Teak mast and cotton sails"),
+			PartNames.pageNames("Teak mast and linen sails (skiff)"));
+	}
+
+	@Test
+	public void otherPartsHaveOnePage()
+	{
+		assertEquals(Collections.singletonList("Oak hull"), PartNames.pageNames("Oak base (raft)"));
+		assertEquals(Collections.singletonList("Iron keel"), PartNames.pageNames("Iron keel (sloop)"));
 	}
 
 	@Test
