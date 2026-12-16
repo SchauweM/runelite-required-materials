@@ -32,9 +32,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       - name: Build and test
-        # --refresh-dependencies so 'latest.release' isn't served from a stale cache, which
-        # would defeat the point of the scheduled run.
-        run: ./gradlew build --refresh-dependencies --stacktrace
+        run: ./gradlew build --stacktrace
 
       - name: Report the RuneLite version this was built against
         if: always()
@@ -68,7 +66,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       - name: Build against latest.integration
-        run: ./gradlew build -Puse.snapshot --refresh-dependencies --stacktrace
+        run: ./gradlew build -Puse.snapshot --stacktrace
 
       - name: Report the snapshot version used
         if: always()
