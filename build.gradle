@@ -12,9 +12,13 @@ version = pluginManifest.getProperty('version')
 
 repositories {
     mavenLocal()
-    maven {
-        url = 'https://repo.runelite.net'
-        content {
+    // Exclusive, or resolving 'latest.release' also lists versions on Maven Central, and a 429
+    // from there fails the build.
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://repo.runelite.net' }
+        }
+        filter {
             includeGroupByRegex("net\\.runelite.*")
         }
     }
