@@ -72,7 +72,7 @@ public class WikiRecipeService
 	/**
 	 * Tries each candidate page in turn, stopping at the first with a recipe. Callback fires on
 	 * OkHttp's thread, never the client thread - callers must hop back via ClientThread before
-	 * touching any Client API.
+	 * touching any Client API. It receives null if the wiki couldn't be reached.
 	 */
 	public void fetchRecipes(List<String> pageNames, Consumer<List<Recipe>> callback)
 	{
@@ -90,12 +90,7 @@ public class WikiRecipeService
 		fetchRecipes(pageNames.get(index), recipes ->
 		{
 			// Moving on would let "(facility)" stand in for a page that just failed to load.
-			if (recipes == null)
-			{
-				callback.accept(Collections.emptyList());
-				return;
-			}
-			if (!recipes.isEmpty() || index + 1 >= pageNames.size())
+			if (recipes == null || !recipes.isEmpty() || index + 1 >= pageNames.size())
 			{
 				callback.accept(recipes);
 				return;

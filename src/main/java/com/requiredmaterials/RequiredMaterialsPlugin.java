@@ -26,6 +26,10 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatColorType;
+import net.runelite.client.chat.ChatMessageBuilder;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.SkillIconManager;
@@ -65,6 +69,9 @@ public class RequiredMaterialsPlugin extends Plugin
 
 	@Inject
 	private WikiRecipeService wikiRecipeService;
+
+	@Inject
+	private ChatMessageManager chatMessageManager;
 
 	@Inject
 	private BankSnapshot bankSnapshot;
@@ -220,6 +227,18 @@ public class RequiredMaterialsPlugin extends Plugin
 
 		wikiRecipeService.fetchRecipes(pageNames, recipes ->
 		{
+			if (recipes == null)
+			{
+				clientThread.invoke(() -> chatMessageManager.queue(QueuedMessage.builder()
+					.type(ChatMessageType.CONSOLE)
+					.runeLiteFormattedMessage(new ChatMessageBuilder()
+						.append(ChatColorType.HIGHLIGHT)
+						.append("Required Materials couldn't reach the wiki for " + partName + ". Try again in a moment.")
+						.build())
+					.build()));
+				return;
+			}
+
 			WikiRecipeService.Recipe recipe = selectRecipe(recipes, variant);
 
 			clientThread.invoke(() ->

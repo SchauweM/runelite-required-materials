@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -20,6 +21,7 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class WikiRecipeCachingTest
@@ -59,7 +61,7 @@ public class WikiRecipeCachingTest
 	@Test
 	public void aFailedFetchIsTriedAgain() throws Exception
 	{
-		assertTrue(fetch("Oak hull").isEmpty());
+		assertNull(fetch("Oak hull"));
 
 		wiki = page -> page("Oak hull", RECIPE);
 		assertEquals(1, fetch("Oak hull").size());
@@ -78,7 +80,7 @@ public class WikiRecipeCachingTest
 	@Test
 	public void aFailedCandidateEndsTheSearch() throws Exception
 	{
-		assertTrue(fetch("Range", "Range (facility)").isEmpty());
+		assertNull(fetch("Range", "Range (facility)"));
 		assertEquals(Collections.singleton("Range"), requests.keySet());
 	}
 
@@ -119,14 +121,14 @@ public class WikiRecipeCachingTest
 	private List<WikiRecipeService.Recipe> fetch(String... pageNames) throws InterruptedException
 	{
 		CountDownLatch answered = new CountDownLatch(1);
-		List<WikiRecipeService.Recipe> result = new ArrayList<>();
+		AtomicReference<List<WikiRecipeService.Recipe>> result = new AtomicReference<>();
 		service.fetchRecipes(Arrays.asList(pageNames), recipes ->
 		{
-			result.addAll(recipes);
+			result.set(recipes);
 			answered.countDown();
 		});
 		assertTrue(answered.await(5, TimeUnit.SECONDS));
-		return result;
+		return result.get();
 	}
 
 	private static String page(String title, String wikitext)
