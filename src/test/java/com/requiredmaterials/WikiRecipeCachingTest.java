@@ -69,6 +69,17 @@ public class WikiRecipeCachingTest
 	}
 
 	@Test
+	public void aLoadedPageIsServedWhileTheWikiIsDown() throws Exception
+	{
+		wiki = page -> page("Oak hull", RECIPE);
+		fetch("Oak hull");
+
+		wiki = page -> null;
+		assertEquals(1, fetch("Oak hull").size());
+		assertEquals(1, requests.get("Oak hull").get());
+	}
+
+	@Test
 	public void aMissingPageIsAskedOnce() throws Exception
 	{
 		wiki = page -> missing();
