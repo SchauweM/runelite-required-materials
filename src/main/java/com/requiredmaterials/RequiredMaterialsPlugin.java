@@ -1,5 +1,6 @@
 package com.requiredmaterials;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -328,25 +329,19 @@ public class RequiredMaterialsPlugin extends Plugin
 
 	/**
 	 * Ship facilities (Range, Keg, ...) share their name with unrelated pages and live under a
-	 * "(facility)" suffix - "Range" is a cooking range, "Keg" is a disambiguation page. Boat
-	 * parts resolve on the first candidate, so the second is only ever fetched on a miss.
+	 * "(facility)" suffix - "Range" is a cooking range, "Keg" is a disambiguation page. Candidates
+	 * are tried in order and stop at the first hit, so a correctly named part costs one fetch.
 	 */
 	private List<String> wikiPageCandidates(String partName, String skill)
 	{
-		String pageName = wikiPageName(partName, skill);
-		return "Sailing".equals(skill)
-			? Arrays.asList(pageName, pageName + " (facility)")
-			: Collections.singletonList(pageName);
-	}
-
-	private String wikiPageName(String partName, String skill)
-	{
 		if (!"Sailing".equals(skill))
 		{
-			return partName;
+			return Collections.singletonList(partName);
 		}
-		// The wiki files the raft variant under "<tier> hull" too.
-		return PartNames.sharedName(partName);
+
+		List<String> candidates = new ArrayList<>(PartNames.pageNames(partName));
+		candidates.add(candidates.get(0) + " (facility)");
+		return candidates;
 	}
 
 	/**
