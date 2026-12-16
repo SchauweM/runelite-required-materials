@@ -89,8 +89,7 @@ public class WikiRecipeService
 
 		fetchRecipes(pageNames.get(index), recipes ->
 		{
-			// A failed fetch ends the search rather than moving on, or the "(facility)" fallback
-			// could stand in for a page that merely didn't load.
+			// Moving on would let "(facility)" stand in for a page that just failed to load.
 			if (recipes == null)
 			{
 				callback.accept(Collections.emptyList());
@@ -105,7 +104,6 @@ public class WikiRecipeService
 		});
 	}
 
-	/** @param callback receives null if the page couldn't be fetched, which isn't cached. */
 	private void fetchRecipes(String pageName, Consumer<List<Recipe>> callback)
 	{
 		List<Recipe> cached;
@@ -185,8 +183,6 @@ public class WikiRecipeService
 	 * The object ids a piece of furniture puts in the house, so its presence can be checked
 	 * against the scene. A page lists several when one build places several objects, or when the
 	 * page covers more than one variant.
-	 *
-	 * @param callback receives null if the page couldn't be fetched.
 	 */
 	void fetchObjectIds(String pageName, Consumer<Set<Integer>> callback)
 	{
@@ -215,10 +211,7 @@ public class WikiRecipeService
 		return ids;
 	}
 
-	/**
-	 * @param callback receives the page's wikitext, empty if the page doesn't exist, or null if it
-	 * couldn't be fetched - an outage or rate limit, worth trying again later.
-	 */
+	/** @param callback receives "" for a page that doesn't exist, null if it failed to load. */
 	private void fetchWikitext(String pageName, Consumer<String> callback)
 	{
 		String url = API_URL + URLEncoder.encode(pageName.replace(' ', '_'), StandardCharsets.UTF_8);

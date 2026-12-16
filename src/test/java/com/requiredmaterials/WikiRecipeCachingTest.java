@@ -27,7 +27,6 @@ public class WikiRecipeCachingTest
 	private static final String RECIPE = "{{Recipe\n|mat1 = Oak plank\n|mat1quantity = 2\n}}";
 
 	private final Map<String, AtomicInteger> requests = new ConcurrentHashMap<>();
-	/** Page name to the JSON the wiki answers with; null answers 503. */
 	private volatile Function<String, String> wiki = page -> null;
 	private volatile CountDownLatch hold = new CountDownLatch(0);
 

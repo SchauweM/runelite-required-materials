@@ -35,8 +35,6 @@ import net.runelite.client.config.ConfigManager;
 class HouseContents
 {
 	private static final String CONFIG_KEY = "houseObjects";
-	// isBuilt runs on every panel refresh, so without a pause a wiki outage would be asked again
-	// on each one.
 	private static final long RETRY_AFTER_MILLIS = 60_000;
 
 	@Inject
