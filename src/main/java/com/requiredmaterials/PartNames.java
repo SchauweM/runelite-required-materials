@@ -1,5 +1,9 @@
 package com.requiredmaterials;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -14,6 +18,8 @@ import java.util.regex.Pattern;
 final class PartNames
 {
 	private static final Pattern VARIANT_SUFFIX = Pattern.compile("\\s*\\(([^)]*)\\)$");
+	private static final Pattern MAST_AND_SAILS = Pattern.compile("(?i)^(.*?) mast and (\\S+) sails$");
+	private static final List<String> SAIL_FABRICS = Arrays.asList("linen", "canvas", "cotton");
 	private static final String BASE = "base";
 	private static final String HULL = "hull";
 
@@ -53,15 +59,44 @@ final class PartNames
 	/** A raft's "base" and a skiff's "hull" are one slot, filed under "hull" on the wiki. */
 	static String sharedName(String partName)
 	{
-		String withoutVariant = withoutVariant(partName);
-		return isBase(withoutVariant)
-			? withoutVariant.substring(0, withoutVariant.length() - BASE.length()) + HULL
-			: withoutVariant;
+		String name = baseToHull(withoutVariant(partName));
+		Matcher mast = MAST_AND_SAILS.matcher(name);
+		return mast.matches() ? mast.group(1) + " mast and sails" : name;
+	}
+
+	/** The game calls some skiff and sloop masts "linen" where the wiki says canvas or cotton. */
+	static List<String> pageNames(String partName)
+	{
+		String name = baseToHull(withoutVariant(partName));
+		Matcher mast = MAST_AND_SAILS.matcher(name);
+		if (!mast.matches())
+		{
+			return Collections.singletonList(name);
+		}
+
+		List<String> names = new ArrayList<>();
+		names.add(name);
+		for (String fabric : SAIL_FABRICS)
+		{
+			String alternative = mast.group(1) + " mast and " + fabric + " sails";
+			if (!alternative.equalsIgnoreCase(name))
+			{
+				names.add(alternative);
+			}
+		}
+		return names;
 	}
 
 	static String capitalize(String s)
 	{
 		return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+	}
+
+	private static String baseToHull(String partName)
+	{
+		return isBase(partName)
+			? partName.substring(0, partName.length() - BASE.length()) + HULL
+			: partName;
 	}
 
 	private static boolean isBase(String partName)
