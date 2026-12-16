@@ -329,8 +329,7 @@ public class RequiredMaterialsPlugin extends Plugin
 
 	/**
 	 * Ship facilities (Range, Keg, ...) share their name with unrelated pages and live under a
-	 * "(facility)" suffix - "Range" is a cooking range, "Keg" is a disambiguation page. Candidates
-	 * are tried in order and stop at the first hit, so a correctly named part costs one fetch.
+	 * "(facility)" suffix - "Range" is a cooking range, "Keg" is a disambiguation page.
 	 */
 	private List<String> wikiPageCandidates(String partName, String skill)
 	{

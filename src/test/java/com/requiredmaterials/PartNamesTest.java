@@ -51,8 +51,6 @@ public class PartNamesTest
 	@Test
 	public void mastsShareOneNameWhateverTheFabric()
 	{
-		// The game calls teak's skiff and sloop masts "linen" while its raft mast and the wiki say
-		// "canvas", so all three have to group without it.
 		assertEquals("Teak mast and sails", PartNames.sharedName("Teak mast and canvas sails (raft)"));
 		assertEquals("Teak mast and sails", PartNames.sharedName("Teak mast and linen sails (skiff)"));
 		assertEquals("Teak mast and sails", PartNames.sharedName("Teak mast and linen sails (sloop)"));

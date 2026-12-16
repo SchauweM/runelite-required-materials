@@ -56,10 +56,7 @@ final class PartNames
 		return isBase(partName) ? "Raft" : null;
 	}
 
-	/**
-	 * A raft's "base" and a skiff's "hull" are one slot, filed under "hull" on the wiki. A mast's
-	 * fabric is dropped for the same reason the lookup tries every fabric - see {@link #pageNames}.
-	 */
+	/** A raft's "base" and a skiff's "hull" are one slot, filed under "hull" on the wiki. */
 	static String sharedName(String partName)
 	{
 		String name = baseToHull(withoutVariant(partName));
@@ -67,14 +64,7 @@ final class PartNames
 		return mast.matches() ? mast.group(1) + " mast and sails" : name;
 	}
 
-	/**
-	 * Wiki pages to try for a part, best first.
-	 *
-	 * The game still names the skiff and sloop mast of four tiers with the wrong fabric - it calls
-	 * teak's "Teak mast and linen sails" where both the item and the wiki say canvas - so every
-	 * fabric is tried before giving up. Mahogany was fixed this way in the 3 December 2025 update;
-	 * teak, camphor, ironwood and rosewood still read linen.
-	 */
+	/** The game calls some skiff and sloop masts "linen" where the wiki says canvas or cotton. */
 	static List<String> pageNames(String partName)
 	{
 		String name = baseToHull(withoutVariant(partName));
