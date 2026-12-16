@@ -7,6 +7,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,7 +31,7 @@ import okhttp3.ResponseBody;
 /**
  * Fetches materials and level requirements from a wiki page's "{{Recipe}}" templates. A page can
  * hold several - one per boat-size variant, named by "output1subtxt" - so callers pick from the
- * returned list. Cached per page for the plugin's lifetime.
+ * returned list. Cached per page for the plugin's lifetime, except a page that failed to load.
  */
 @Slf4j
 @Singleton
@@ -44,6 +45,7 @@ public class WikiRecipeService
 	private static final Pattern OBJECT_ID_PATTERN = Pattern.compile("^\\|\\s*id\\d*\\s*=\\s*([0-9,\\s]+)$", Pattern.MULTILINE);
 	private static final Pattern DISAMBIG_LINK_PATTERN =
 		Pattern.compile("(?:\\[\\[|\\{\\{(?:plink|ilink)\\|)([^\\]|}]+)");
+	private static final Set<String> PAGE_MISSING_ERRORS = Set.of("missingtitle", "invalidtitle");
 
 	@Inject
 	private OkHttpClient okHttpClient;
@@ -52,6 +54,7 @@ public class WikiRecipeService
 	private Gson gson;
 
 	private final Map<String, List<Recipe>> cache = new ConcurrentHashMap<>();
+	private final Map<String, List<Consumer<List<Recipe>>>> inFlight = new HashMap<>();
 
 	@Value
 	public static class Recipe
@@ -69,7 +72,7 @@ public class WikiRecipeService
 	/**
 	 * Tries each candidate page in turn, stopping at the first with a recipe. Callback fires on
 	 * OkHttp's thread, never the client thread - callers must hop back via ClientThread before
-	 * touching any Client API.
+	 * touching any Client API. It receives null if the wiki couldn't be reached.
 	 */
 	public void fetchRecipes(List<String> pageNames, Consumer<List<Recipe>> callback)
 	{
@@ -86,7 +89,8 @@ public class WikiRecipeService
 
 		fetchRecipes(pageNames.get(index), recipes ->
 		{
-			if (!recipes.isEmpty() || index + 1 >= pageNames.size())
+			// Moving on would let "(facility)" stand in for a page that just failed to load.
+			if (recipes == null || !recipes.isEmpty() || index + 1 >= pageNames.size())
 			{
 				callback.accept(recipes);
 				return;
@@ -97,7 +101,36 @@ public class WikiRecipeService
 
 	private void fetchRecipes(String pageName, Consumer<List<Recipe>> callback)
 	{
-		fetchRecipes(pageName, callback, true);
+		List<Recipe> cached;
+		synchronized (inFlight)
+		{
+			cached = cache.get(pageName);
+			if (cached == null)
+			{
+				List<Consumer<List<Recipe>>> waiting = inFlight.get(pageName);
+				if (waiting != null)
+				{
+					waiting.add(callback);
+					return;
+				}
+				inFlight.put(pageName, new ArrayList<>(List.of(callback)));
+			}
+		}
+		if (cached != null)
+		{
+			callback.accept(cached);
+			return;
+		}
+
+		fetchRecipes(pageName, recipes ->
+		{
+			List<Consumer<List<Recipe>>> waiting;
+			synchronized (inFlight)
+			{
+				waiting = inFlight.remove(pageName);
+			}
+			waiting.forEach(waiter -> waiter.accept(recipes));
+		}, true);
 	}
 
 	// followDisambiguation guards against chasing links indefinitely: only the first hop follows.
@@ -114,8 +147,7 @@ public class WikiRecipeService
 		{
 			if (wikitext == null)
 			{
-				cache.put(pageName, Collections.emptyList());
-				callback.accept(Collections.emptyList());
+				callback.accept(null);
 				return;
 			}
 
@@ -125,7 +157,14 @@ public class WikiRecipeService
 				String firstLink = firstDisambiguationLink(wikitext);
 				if (firstLink != null)
 				{
-					fetchRecipes(firstLink, callback, false);
+					fetchRecipes(firstLink, linked ->
+					{
+						if (linked != null)
+						{
+							cache.put(pageName, linked);
+						}
+						callback.accept(linked);
+					}, false);
 					return;
 				}
 			}
@@ -143,7 +182,7 @@ public class WikiRecipeService
 	void fetchObjectIds(String pageName, Consumer<Set<Integer>> callback)
 	{
 		fetchWikitext(pageName, wikitext ->
-			callback.accept(wikitext == null ? Collections.emptySet() : parseObjectIds(wikitext)));
+			callback.accept(wikitext == null ? null : parseObjectIds(wikitext)));
 	}
 
 	static Set<Integer> parseObjectIds(String wikitext)
@@ -167,7 +206,7 @@ public class WikiRecipeService
 		return ids;
 	}
 
-	/** @param callback receives the page's wikitext, or null if it couldn't be fetched. */
+	/** @param callback receives "" for a page that doesn't exist, null if it failed to load. */
 	private void fetchWikitext(String pageName, Consumer<String> callback)
 	{
 		String url = API_URL + URLEncoder.encode(pageName.replace(' ', '_'), StandardCharsets.UTF_8);
@@ -201,7 +240,12 @@ public class WikiRecipeService
 	{
 		JsonObject root = gson.fromJson(json, JsonObject.class);
 		JsonObject parse = root.getAsJsonObject("parse");
-		return parse == null ? null : parse.getAsJsonObject("wikitext").get("*").getAsString();
+		if (parse != null)
+		{
+			return parse.getAsJsonObject("wikitext").get("*").getAsString();
+		}
+		JsonObject error = root.getAsJsonObject("error");
+		return error != null && PAGE_MISSING_ERRORS.contains(error.get("code").getAsString()) ? "" : null;
 	}
 
 	// Package-private so the wikitext parsing can be tested without any network access.
